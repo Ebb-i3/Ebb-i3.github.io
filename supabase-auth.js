@@ -121,7 +121,7 @@
                 const { error } = await client.auth.updateUser({ password: password.value });
                 if (error) throw error;
                 // Remove the recovery marker after successful use.
-                window.history.replaceState(null, "", "login.html");
+                window.history.replaceState(null, "", window.location.pathname);
                 setMode("signed-in");
                 show("success", "Your password has been updated. You are signed in.");
             } else if (login) {
