@@ -210,24 +210,8 @@
 
                         <form class="contact-form"
                             id="contact-form"
-                            name="kwtp-contact"
-                            method="POST"
-                            data-netlify="true"
-                            netlify-honeypot="bot-field">
+                            method="dialog">
 
-                            <!-- Netlify identification -->
-                            <input type="hidden"
-                                name="form-name"
-                                value="kwtp-contact">
-
-
-                            <!-- Spam protection -->
-                            <div hidden>
-                                <label>
-                                    Don't fill this out:
-                                    <input name="bot-field">
-                                </label>
-                            </div>
 
 
                             <!-- FULL NAME -->
@@ -237,7 +221,6 @@
 
                                 <input type="text"
                                     id="name"
-                                    name="name"
                                     placeholder="Enter your full name"
                                     autocomplete="name"
                                     required>
@@ -252,7 +235,6 @@
 
                                 <input type="email"
                                     id="email"
-                                    name="email"
                                     placeholder="Enter your email address"
                                     autocomplete="email"
                                     required>
@@ -267,7 +249,6 @@
 
                                 <input type="text"
                                     id="subject"
-                                    name="subject"
                                     placeholder="What would you like to discuss?"
                                     required>
 
@@ -280,7 +261,6 @@
                                 <label for="message">Your Message</label>
 
                                 <textarea id="message"
-                                    name="message"
                                     placeholder="Write your message here..."
                                     rows="5"
                                     required></textarea>
@@ -304,7 +284,7 @@
 
 
                             <!-- SUBMIT BUTTON -->
-                            <button type="submit"
+                            <button type="submit" disabled
                                 class="contact-submit"
                                 id="submit-btn">
 

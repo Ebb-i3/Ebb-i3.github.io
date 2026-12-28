@@ -156,147 +156,74 @@ if ("IntersectionObserver" in window) {
 
 
 // =====================================
-// 5. KWTP CONTACT FORM
+// 5. KWTP CONTACT FORM (GITHUB PAGES)
 // =====================================
 
 const contactForm = document.getElementById("contact-form");
 
 if (contactForm) {
-
     const submitBtn = document.getElementById("submit-btn");
     const formStatus = document.getElementById("form-status");
     const formStatusText = document.getElementById("form-status-text");
     const formStatusIcon = document.getElementById("form-status-icon");
 
-    // Display success or error messages
     function showFormStatus(type, message) {
-
         if (!formStatus || !formStatusText || !formStatusIcon) return;
-
         formStatus.hidden = false;
         formStatus.className = `form-status ${type}`;
         formStatusText.textContent = message;
-
         formStatusIcon.className = type === "success"
             ? "fa-solid fa-circle-check"
             : "fa-solid fa-circle-exclamation";
     }
 
-    // Hide previous messages
-    function hideFormStatus() {
+    contactForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        if (formStatus) formStatus.hidden = true;
 
-        if (!formStatus) return;
-
-        formStatus.hidden = true;
-        formStatus.className = "form-status";
-    }
-
-    contactForm.addEventListener("submit", async function (e) {
-
-        e.preventDefault();
-
-        hideFormStatus();
-
-        // Validate required fields
         if (!contactForm.checkValidity()) {
             contactForm.reportValidity();
             return;
         }
 
-        // Collect form values
         const name = document.getElementById("name").value.trim();
         const email = document.getElementById("email").value.trim();
         const subject = document.getElementById("subject").value.trim();
         const message = document.getElementById("message").value.trim();
 
-        // Check for empty spaces
         if (!name || !email || !subject || !message) {
             showFormStatus("error", "Please complete all fields.");
             return;
         }
 
-        // Validate email address
-        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-        if (!emailPattern.test(email)) {
-            showFormStatus("error", "Please enter a valid email address.");
-            return;
-        }
-
-        // Disable button during processing
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.textContent = "Processing...";
-        }
-
-        // Detect local development environment
-        const isLocal =
-            window.location.hostname === "localhost" ||
-            window.location.hostname === "127.0.0.1" ||
-            window.location.protocol === "file:";
-
-        // Local testing
-        if (isLocal) {
-
-            showFormStatus(
-                "success",
-                "Validation successful! Actual message delivery will be enabled after deployment."
-            );
-
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = 'Send Message <span>→</span>';
-            }
-
-            return;
-        }
-
-        // Prepare form data for Netlify
-        const formData = new FormData(contactForm);
-        const encodedData = new URLSearchParams(formData).toString();
+        // GitHub Pages cannot accept form POSTs. Prepare a draft instead,
+        // using the organisation's existing published contact address.
+        const cleanSubject = subject.replace(/[\r\n]+/g, " ");
+        const body = [
+            "Full name: " + name,
+            "Email: " + email,
+            "",
+            message
+        ].join("\r\n");
+        const mailto = "mailto:info@kwtp.com?subject=" +
+            encodeURIComponent(cleanSubject) + "&body=" + encodeURIComponent(body);
 
         try {
-
-            const response = await fetch("/", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/x-www-form-urlencoded"
-                },
-                body: encodedData
-            });
-
-            if (!response.ok) {
-                throw new Error("Submission failed");
-            }
-
-            showFormStatus(
-                "success",
-                "Your message has been sent successfully! We'll get back to you soon."
-            );
-
-            contactForm.reset();
-
+            // Keep the form values so the visitor can retry or copy them
+            // if no email application is configured.
+            window.location.href = mailto;
+            showFormStatus("success",
+                "Your email app should open with a draft. Please review and send it there. " +
+                "If nothing opens, use the KWTP email link in Contact Information.");
         } catch (error) {
-
-            console.error("KWTP Form Error:", error);
-
-            showFormStatus(
-                "error",
-                "Something went wrong. Please try again later."
-            );
-
-        } finally {
-
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = 'Send Message <span>→</span>';
-            }
-
+            showFormStatus("error",
+                "Could not open an email draft. Please use the KWTP email link in Contact Information.");
         }
-
     });
 
-} 
+    if (submitBtn) submitBtn.disabled = false;
+}
+
 // PASSWORD VISIBILITY — LOGIN AND SIGNUP
 
 const passwordToggles = document.querySelectorAll(
