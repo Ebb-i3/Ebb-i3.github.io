@@ -4,7 +4,41 @@
     const login = document.getElementById("login-form");
     const signup = document.getElementById("signup-form");
     const form = login || signup;
-    if (!form) return;
+
+    function createAuthClient() {
+        if (!window.supabase || typeof window.supabase.createClient !== "function") {
+            throw new Error("Supabase Auth is unavailable");
+        }
+        return window.supabase.createClient(
+            "https://nxqosclxrlcjlheeotfa.supabase.co",
+            "sb_publishable_b93CcDuuIVKC8RkLuU7xUQ_Rny3Yq6_"
+        );
+    }
+
+    function homeUrl() {
+        return new URL("./", window.location.href).href;
+    }
+
+    function returnHome() {
+        window.location.replace(homeUrl());
+    }
+
+    // The public homepage stays unchanged for visitors who are signed out.
+    // The same button provides access to the account's sign-out screen after login.
+    if (!form) {
+        const join = document.getElementById("join-us-btn");
+        if (!join) return;
+        try {
+            const homeClient = createAuthClient();
+            homeClient.auth.onAuthStateChange((event, session) => {
+                join.textContent = session ? "My Account" : "Join Us";
+                join.href = session ? "login.html?account=1" : "signup.html";
+            });
+        } catch (error) {
+            // Keep the original signup link usable if the SDK cannot load.
+        }
+        return;
+    }
 
     const message = document.getElementById(login ? "login-message" : "signup-message");
     const submit = form.querySelector('button[type="submit"]');
@@ -18,8 +52,22 @@
     const accountPrompt = login && document.querySelector(".auth-switch p");
     const accountLink = login && document.querySelector(".auth-switch a");
     const defaultLabel = login ? "Sign In" : "Create Account";
-    const resetRequested = new URLSearchParams(window.location.search).has("reset");
-    let mode = resetRequested && login ? "waiting" : "normal";
+    const heading = login && document.querySelector(".auth-heading h1");
+    const headingAccent = heading && heading.querySelector("span");
+    const eyebrow = login && document.querySelector(".auth-heading .auth-eyebrow");
+    const headingDescription = login && document.querySelector(".auth-heading p:last-child");
+    const query = new URLSearchParams(window.location.search);
+    const resetRequested = query.has("reset");
+    const accountRequested = login && query.get("account") === "1";
+    const confirmationPending = login && query.get("confirm") === "1";
+    // Capture Supabase\'s implicit confirmation marker before the SDK clears the fragment.
+    // The marker only changes the UI/sign-out flow; it cannot grant authentication.
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const confirmationType = fragment.get("type");
+    const registrationLogin = login && !resetRequested && (query.get("registered") === "1" ||
+        (fragment.has("access_token") && (confirmationType === "signup" || confirmationType === "email")));
+    let mode = resetRequested && login ? "waiting" : registrationLogin ? "registration-waiting" : "normal";
+    let registrationCleanupFailed = false;
     let client;
     let busy = false;
 
@@ -36,7 +84,7 @@
 
     function setBusy(value) {
         busy = value;
-        submit.disabled = value || mode === "waiting" || !client;
+        submit.disabled = value || mode === "waiting" || mode === "registration-waiting" || !client;
         setLabel(value ? "Processing..." :
             mode === "recovery" ? "Update Password" :
             mode === "signed-in" ? "Sign Out" : defaultLabel);
@@ -61,9 +109,15 @@
             password.minLength = next === "recovery" ? 8 : 0;
             password.value = "";
             if (accountPrompt && accountLink) {
-                accountPrompt.textContent = next === "signed-in" ? "You are signed in." : "Don't have an account?";
+                accountPrompt.textContent = next === "signed-in" ? "Manage your active session." : "Don't have an account?";
                 accountLink.textContent = next === "signed-in" ? "Return to website" : "Create an account";
-                accountLink.href = next === "signed-in" ? "index.html" : "signup.html";
+                accountLink.href = next === "signed-in" ? homeUrl() : "signup.html";
+            }
+            if (heading && headingAccent && eyebrow && headingDescription) {
+                heading.firstChild.textContent = next === "signed-in" ? "My " : "Welcome ";
+                headingAccent.textContent = next === "signed-in" ? "account." : "back.";
+                eyebrow.textContent = next === "signed-in" ? "MEMBER ACCOUNT" : "SIGN IN";
+                headingDescription.textContent = next === "signed-in" ? "Manage your KWTP session." : "Sign in to KWTP.";
             }
         }
         setBusy(busy);
@@ -81,14 +135,45 @@
         }
     }
 
-    function loginUrl(recovery = false) {
-        return new URL(recovery ? "login.html?reset=1" : "login.html", window.location.href).href;
+    function loginUrl(recovery = false, registered = false, confirm = false) {
+        return new URL(recovery ? "login.html?reset=1" :
+            registered ? "login.html?registered=1" + (confirm ? "&confirm=1" : "") : "login.html", window.location.href).href;
+    }
+
+    function showManualLogin() {
+        window.history.replaceState(null, "", window.location.pathname);
+        registrationCleanupFailed = false;
+        setMode("normal");
+        show("success", confirmationPending ?
+            "If your registration is eligible, check your email for a confirmation link before signing in." :
+            "Please sign in using the email and password you registered with.");
+    }
+
+    async function finishRegistrationSession(session) {
+        setBusy(true);
+        try {
+            if (session) {
+                const { error } = await client.auth.signOut({ scope: "local" });
+                if (error) {
+                    // Local sign-out may already have succeeded despite a network error.
+                    const { data, error: sessionError } = await client.auth.getSession();
+                    if (sessionError || data?.session) throw error;
+                }
+            }
+            showManualLogin();
+        } catch (error) {
+            registrationCleanupFailed = true;
+            setMode("signed-in");
+            show("error", "An automatic registration session is still active. Select Sign Out to continue to the login form.");
+        } finally {
+            setBusy(false);
+        }
     }
 
     // Prevent ordinary HTML submission even if initialization or the SDK fails.
     form.addEventListener("submit", async event => {
         event.preventDefault();
-        if (busy || mode === "waiting") return;
+        if (busy || mode === "waiting" || mode === "registration-waiting") return;
         if (!client) {
             show("error", "Account services are temporarily unavailable. Please try again later.");
             return;
@@ -115,8 +200,13 @@
             if (mode === "signed-in") {
                 const { error } = await client.auth.signOut({ scope: "local" });
                 if (error) throw error;
-                setMode("normal");
-                show("success", "You have been signed out.");
+                if (registrationCleanupFailed) {
+                    showManualLogin();
+                } else {
+                    setMode("normal");
+                    show("success", "You have been signed out.");
+                    returnHome();
+                }
             } else if (mode === "recovery") {
                 const { error } = await client.auth.updateUser({ password: password.value });
                 if (error) throw error;
@@ -125,12 +215,14 @@
                 setMode("signed-in");
                 show("success", "Your password has been updated. You are signed in.");
             } else if (login) {
-                const { error } = await client.auth.signInWithPassword({
+                const { data, error } = await client.auth.signInWithPassword({
                     email: email.value.trim(), password: password.value
                 });
                 if (error) throw error;
-                setMode("signed-in");
-                show("success", "You are signed in.");
+                if (!data?.session) throw new Error("Sign-in did not return a session");
+                password.value = "";
+                show("success", "You are signed in. Returning to the website...");
+                returnHome();
             } else {
                 const { data, error } = await client.auth.signUp({
                     email: email.value.trim(),
@@ -144,9 +236,11 @@
                 password.value = "";
                 document.getElementById("confirm-password").value = "";
                 if (data.session) {
-                    window.location.assign(loginUrl());
+                    // Supabase may sign up and sign in at the same time. The login
+                    // page ends that automatic session before offering manual login.
+                    window.location.replace(loginUrl(false, true));
                 } else {
-                    show("success", "If your registration is eligible, check your email for a confirmation link, then sign in.");
+                    window.location.replace(loginUrl(false, true, true));
                 }
             }
         } catch (error) {
@@ -188,16 +282,8 @@
         show("error", "Account services are temporarily unavailable. Please try again later.");
     }
 
-    if (!window.supabase || typeof window.supabase.createClient !== "function") {
-        unavailable();
-        return;
-    }
-
     try {
-        client = window.supabase.createClient(
-            "https://nxqosclxrlcjlheeotfa.supabase.co",
-            "sb_publishable_b93CcDuuIVKC8RkLuU7xUQ_Rny3Yq6_"
-        );
+        client = createAuthClient();
         client.auth.onAuthStateChange((event, session) => {
             // PASSWORD_RECOVERY is emitted by the SDK after validating the reset link.
             // A query parameter alone must never authorize a password update.
@@ -205,17 +291,26 @@
                 setMode("recovery");
                 show("success", "Enter a new password for your account.");
                 password.focus();
-            } else if (login && event === "INITIAL_SESSION" && mode === "normal" && session) {
-                setMode("signed-in");
-                show("success", "You are signed in.");
-            } else if (login && event === "SIGNED_OUT" && mode === "signed-in") {
+            } else if (login && event === "INITIAL_SESSION" && mode === "registration-waiting") {
+                // Run Supabase calls after this callback releases the auth lock.
+                setTimeout(() => finishRegistrationSession(session), 0);
+            } else if (event === "INITIAL_SESSION" && mode === "normal" && session) {
+                if (login && accountRequested) {
+                    setMode("signed-in");
+                    show("success", "You are signed in.");
+                } else if (!busy) {
+                    returnHome();
+                }
+            } else if (login && event === "SIGNED_OUT" && mode === "signed-in" && !busy) {
                 setMode("normal");
                 show("success", "You have been signed out.");
             }
             // Do not await Supabase calls within this callback.
         });
         setBusy(false);
-        if (mode === "waiting") {
+        if (mode === "registration-waiting") {
+            show("success", "Preparing the login form...");
+        } else if (mode === "waiting") {
             forgot.href = "login.html";
             forgot.textContent = "Return to sign in";
             show("error", "If this reset link is expired or invalid, return to the sign-in page and request a new one.");
