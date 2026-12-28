@@ -40,7 +40,7 @@
             </div>
 
             <!-- Login Form -->
-           <form id="login-form" novalidate>
+           <form method="dialog" id="login-form" novalidate>
 
     <!-- Email -->
     <div class="auth-form-group">
@@ -52,7 +52,6 @@
             <input
                 type="email"
                 id="login-email"
-                name="email"
                 placeholder="you@example.com"
                 autocomplete="email"
                 required>
@@ -76,7 +75,6 @@
             <input
                 type="password"
                 id="login-password"
-                name="password"
                 placeholder="Enter your password"
                 autocomplete="current-password"
                 required>
@@ -102,7 +100,7 @@
     </div>
 
     <!-- ONE Sign In Button -->
-    <button type="submit" class="login-home-btn home-login-btn">
+    <button type="submit" disabled class="login-home-btn home-login-btn">
         <span>Sign In</span>
         <i class="fa-solid fa-arrow-right"></i>
     </button>
@@ -131,8 +129,11 @@
 
     </main>
 
+
+    <noscript><p role="alert">Enable JavaScript to use KWTP account services.</p></noscript>
     <script src="script.js"></script>
-    <script type="module" src="firebase-auth.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script defer src="supabase-auth.js"></script>
 
 </body>
 </html>
