@@ -205,7 +205,7 @@ if (contactForm) {
             "",
             message
         ].join("\r\n");
-        const mailto = "mailto:info@kwtp.com?subject=" +
+        const mailto = "mailto:johnmaxy019@gmail.com?subject=" +
             encodeURIComponent(cleanSubject) + "&body=" + encodeURIComponent(body);
 
         try {
