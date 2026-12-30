@@ -23,6 +23,11 @@
         window.location.replace(homeUrl());
     }
 
+    // Signed-in members continue to the five-step registration.
+    function goToRegistration() {
+        window.location.replace(new URL("register.html", window.location.href).href);
+    }
+
     // The public homepage stays unchanged for visitors who are signed out.
     // The same button provides access to the account's sign-out screen after login.
     if (!form) {
@@ -221,8 +226,8 @@
                 if (error) throw error;
                 if (!data?.session) throw new Error("Sign-in did not return a session");
                 password.value = "";
-                show("success", "You are signed in. Returning to the website...");
-                returnHome();
+                show("success", "You are signed in. Opening your registration...");
+                goToRegistration();
             } else {
                 const { data, error } = await client.auth.signUp({
                     email: email.value.trim(),
@@ -299,7 +304,7 @@
                     setMode("signed-in");
                     show("success", "You are signed in.");
                 } else if (!busy) {
-                    returnHome();
+                    goToRegistration();
                 }
             } else if (login && event === "SIGNED_OUT" && mode === "signed-in" && !busy) {
                 setMode("normal");
