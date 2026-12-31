@@ -25,7 +25,7 @@
 
     // Signed-in members continue to the five-step registration.
     function goToRegistration() {
-        window.location.replace(new URL("register.html", window.location.href).href);
+        window.location.replace(new URL("registration.html", window.location.href).href);
     }
 
     // The public homepage stays unchanged for visitors who are signed out.
@@ -241,10 +241,10 @@
                 password.value = "";
                 document.getElementById("confirm-password").value = "";
                 if (data.session) {
-                    // Supabase may sign up and sign in at the same time. The login
-                    // page ends that automatic session before offering manual login.
-                    window.location.replace(loginUrl(false, true));
+                    // Already signed in: go straight to the five-step registration.
+                    goToRegistration();
                 } else {
+                    // Email confirmation is required before signing in.
                     window.location.replace(loginUrl(false, true, true));
                 }
             }
