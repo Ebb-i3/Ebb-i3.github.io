@@ -220,7 +220,7 @@
 
     // Opened straight from your computer: preview only, nothing is saved
     const preview = location.protocol === "file:";
-    if (!preview) nextButton.disabled = true;   // wait until Firebase is ready
+    if (!preview) nextButton.disabled = true;   // wait until Supabase is ready
 
     // The latest date of birth allowed (18 years ago today)
     const limit = new Date();
@@ -309,53 +309,66 @@
     showStep(0);
 </script>
 
-<!-- SCRIPT 2: saving to Firebase -->
-<script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-    import { firebaseConfig } from "./firebase-config.js";
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    onAuthStateChanged(auth, async user => {
-        if (!user) {
-            window.location.href = "signup.html";   // no account yet
-            return;
-        }
-
-        const record = doc(db, "registrations", user.uid);
-
-        // Called by script 1 each time a step is completed
-        window.saveStep = (answers, nextStep, submitted) => setDoc(record, {
-            ...answers,
-            fullName: user.displayName || "",
-            email: user.email,
-            nextStep: nextStep,
-            status: submitted ? "Submitted" : "Incomplete",
-            updatedAt: serverTimestamp()
-        }, { merge: true });
+<!-- SCRIPT 2: saving to Supabase -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+    (async () => {
+        if (preview) return;
 
         try {
-            const saved = (await getDoc(record)).data();
+            // The same public project details that supabase-auth.js uses
+            const client = window.supabase.createClient(
+                "https://nxqosclxrlcjlheeotfa.supabase.co",
+                "sb_publishable_b93CcDuuIVKC8RkLuU7xUQ_Rny3Yq6_"
+            );
+
+            const { data, error: sessionError } = await client.auth.getSession();
+            if (sessionError) throw sessionError;
+            if (!data.session) {
+                window.location.replace("signup.html");   // no account yet
+                return;
+            }
+            const user = data.session.user;
+
+            const { data: saved, error } = await client
+                .from("registrations")
+                .select("answers, next_step, status")
+                .eq("user_id", user.id)
+                .maybeSingle();
+            if (error) throw error;
 
             if (saved && saved.status !== "Incomplete") {
                 showDone();
                 return;
             }
 
+            let allAnswers = saved ? saved.answers : {};
+
+            // Called by script 1 each time a step is completed
+            window.saveStep = async (answers, nextStep, submitted) => {
+                allAnswers = { ...allAnswers, ...answers };
+                const { error } = await client.from("registrations").upsert({
+                    user_id: user.id,
+                    full_name: user.user_metadata.full_name || "",
+                    email: user.email,
+                    answers: allAnswers,
+                    next_step: nextStep,
+                    status: submitted ? "Submitted" : "Incomplete",
+                    updated_at: new Date().toISOString()
+                });
+                if (error) throw error;
+            };
+
             if (saved) {
                 // Put earlier answers back into the form
                 form.querySelectorAll("[name]").forEach(input => {
-                    const value = saved[input.name];
+                    const value = allAnswers[input.name];
                     if (value === undefined) return;
                     if (input.type !== "checkbox") input.value = value;
                     else if (Array.isArray(value)) input.checked = value.includes(input.value);
                     else input.checked = value;
                 });
-                showStep(saved.nextStep || 0);
+                showStep(saved.next_step);
             }
 
             nextButton.disabled = false;
@@ -363,7 +376,7 @@
             console.error(error);
             showError("We could not load your registration. Refresh the page to try again.");
         }
-    });
+    })();
 </script>
 
 </body>
